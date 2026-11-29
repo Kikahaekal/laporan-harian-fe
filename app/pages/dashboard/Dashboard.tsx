@@ -16,7 +16,7 @@ import {
   Wallet
 } from "lucide-react";
 import { WeeklyMonitorSection } from "../../components/WeeklyMonitorSection";
-import { OutletMap } from "../../components/OutletMap";
+import { OutletMap, hasValidCoords } from "../../components/OutletMap";
 import { type OutletData } from "../data/constant";
 
 function todayRange() {
@@ -221,7 +221,7 @@ export default function Dashboard() {
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold text-gray-900">Peta Lokasi Outlet</h2>
           <span className="text-sm text-gray-500 font-medium bg-gray-100 px-3 py-1 rounded-full">
-            {outlets.filter(o => o.coor_latitude && o.coor_longitude).length} titik tersedia
+            {outlets.filter(hasValidCoords).length} titik tersedia
           </span>
         </div>
         {loading ? (
