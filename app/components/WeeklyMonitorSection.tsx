@@ -40,8 +40,8 @@ export function WeeklyMonitorSection({ hideHeader = false }: { hideHeader?: bool
   const [week, setWeek] = useState<number>(0);
   const [statusTab, setStatusTab] = useState<"ALL" | "DROPPING" | "INVOICED">("ALL");
 
-  const [outlets, setOutlets] = useState<OutletData[]>([]);
-  const [salesMap, setSalesMap] = useState<Record<number, Sale[]>>({});
+  const [allUserOutlets, setAllUserOutlets] = useState<OutletData[]>([]);
+  const [fetchedSales, setFetchedSales] = useState<Sale[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingOutlets, setLoadingOutlets] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -87,38 +87,31 @@ export function WeeklyMonitorSection({ hideHeader = false }: { hideHeader?: bool
 
   const fetchOutlets = useCallback(async () => {
     setLoadingOutlets(true);
-    setOutlets([]);
-    setSalesMap({});
+    setAllUserOutlets([]);
     try {
-      const params: any = { visit_day: selectedDay };
+      const params: Record<string, any> = {};
       if (selectedUserId !== "ALL") params.user_id = selectedUserId;
       const res = await apiBe.get(`/api/web/outlets`, { params });
-      setOutlets(Array.isArray(res.data) ? res.data : []);
+      setAllUserOutlets(Array.isArray(res.data) ? res.data : Array.isArray(res.data?.data) ? res.data.data : []);
       setCurrentPage(1);
     } catch (err) {
       console.error("Gagal load outlets", err);
     } finally {
       setLoadingOutlets(false);
     }
-  }, [selectedDay, selectedUserId]);
+  }, [selectedUserId]);
 
-  const fetchSales = useCallback(async (outletList: OutletData[]) => {
-    if (outletList.length === 0) return;
+  const fetchSales = useCallback(async () => {
     setLoading(true);
     try {
-      const map: Record<number, Sale[]> = {};
-      
-      // Initialize map keys for existing outlets
-      outletList.forEach((o) => { map[o.id] = []; });
-
       const commonParams: Record<string, any> = {
         from: fromDate,
         to: toDate,
         per_page: 5000,
       };
-      if (selectedUserId !== "ALL") {
-        commonParams.user_id = selectedUserId;
-      }
+      // Jangan filter nota berdasarkan user_id: filter itu mengacu ke pembuat nota,
+      // sedangkan outlet sudah difilter lewat kepemilikan (pivot user_outlet).
+      // Setelah outlet ditransfer, nota lama tetap atas nama pemilik lama.
 
       const [droppingRes, invoicedRes] = await Promise.all([
         apiBe.get(`/api/web/sales`, { params: { ...commonParams, status: "DROPPING" } }),
@@ -127,41 +120,60 @@ export function WeeklyMonitorSection({ hideHeader = false }: { hideHeader?: bool
 
       const droppingSales: Sale[] = droppingRes.data?.data ?? [];
       const invoicedSales: Sale[] = invoicedRes.data?.data ?? [];
-      const allFetchedSales = [...droppingSales, ...invoicedSales];
-
-      // Group sales HANYA untuk outlet yang ada pada hari kunjungan & filter saat ini
-      allFetchedSales.forEach((sale) => {
-        if (map[sale.outlet_id] !== undefined) {
-          map[sale.outlet_id].push(sale);
-        }
-      });
-
-      setSalesMap(map);
+      setFetchedSales([...droppingSales, ...invoicedSales]);
     } catch (err) {
       console.error("Gagal load sales", err);
     } finally {
       setLoading(false);
     }
-  }, [fromDate, toDate, selectedUserId]);
+  }, [fromDate, toDate]);
 
   useEffect(() => { fetchOutlets(); }, [fetchOutlets]);
-  useEffect(() => { if (outlets.length > 0) fetchSales(outlets); }, [outlets, fetchSales]);
+  useEffect(() => { fetchSales(); }, [fetchSales]);
+
+  // Hitung jumlah outlet per hari kunjungan (Senin–Minggu) dan yang belum punya jadwal
+  const { dayCounts, unscheduledCount } = useMemo(() => {
+    const counts: Record<string, number> = {};
+    DAYS.forEach((d) => { counts[d] = 0; });
+    let unscheduled = 0;
+
+    allUserOutlets.forEach((o) => {
+      const vd = (o.visit_day ?? "").trim().toLowerCase();
+      const matchedDay = DAYS.find((d) => d.toLowerCase() === vd);
+      if (matchedDay) {
+        counts[matchedDay] += 1;
+      } else {
+        unscheduled += 1;
+      }
+    });
+
+    return { dayCounts: counts, unscheduledCount: unscheduled };
+  }, [allUserOutlets]);
+
+  // Outlet yang dijadwalkan pada hari tab aktif
+  const outlets = useMemo(() => {
+    const targetDay = selectedDay.toLowerCase();
+    return allUserOutlets.filter((o) => (o.visit_day ?? "").trim().toLowerCase() === targetDay);
+  }, [allUserOutlets, selectedDay]);
+
+  // Kelompokkan nota hanya untuk outlet pada hari kunjungan & filter user aktif
+  const salesMap = useMemo(() => {
+    const map: Record<number, Sale[]> = {};
+    outlets.forEach((o) => { map[o.id] = []; });
+    fetchedSales.forEach((sale) => {
+      if (map[sale.outlet_id] !== undefined) {
+        map[sale.outlet_id].push(sale);
+      }
+    });
+    return map;
+  }, [outlets, fetchedSales]);
 
   const handleSaleUpdated = (updated: Sale) => {
-    setSalesMap((prev) => {
-      const existing = prev[updated.outlet_id] ?? [];
-      return { ...prev, [updated.outlet_id]: existing.map((s) => (s.id === updated.id ? updated : s)) };
-    });
+    setFetchedSales((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
   };
 
   const handleSaleDeleted = (saleId: number) => {
-    setSalesMap((prev) => {
-      const next = { ...prev };
-      for (const key of Object.keys(next)) {
-        next[Number(key)] = next[Number(key)].filter((s) => s.id !== saleId);
-      }
-      return next;
-    });
+    setFetchedSales((prev) => prev.filter((s) => s.id !== saleId));
   };
 
   const filteredSalesMap = useMemo(() => {
@@ -296,9 +308,20 @@ export function WeeklyMonitorSection({ hideHeader = false }: { hideHeader?: bool
         <div className="xl:ml-auto shrink-0">
           {!loading && !loadingOutlets && (
             <div className="flex flex-wrap items-center xl:justify-end gap-2">
-              <span className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 border border-gray-200 text-gray-700 rounded-lg text-xs font-semibold shadow-sm">
-                <Store className="w-4 h-4" /> {filteredOutlets.length} outlet
+              <span
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 border border-gray-200 text-gray-700 rounded-lg text-xs font-semibold shadow-sm"
+                title={`Outlet hari ${selectedDay} dari total ${allUserOutlets.length} outlet`}
+              >
+                <Store className="w-4 h-4" /> {filteredOutlets.length} outlet ({selectedDay}) · {allUserOutlets.length} total
               </span>
+              {unscheduledCount > 0 && (
+                <span
+                  className="px-2.5 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-xs font-medium shadow-sm"
+                  title="Outlet belum memiliki hari kunjungan (visit_day kosong)"
+                >
+                  {unscheduledCount} tanpa hari
+                </span>
+              )}
               {countDropping > 0 && (
                 <span className="px-3 py-1.5 bg-amber-500 text-white rounded-lg text-xs font-bold shadow-sm">
                   {countDropping} DROPPING
@@ -328,18 +351,29 @@ export function WeeklyMonitorSection({ hideHeader = false }: { hideHeader?: bool
         <div className="flex overflow-x-auto overflow-y-hidden border-b border-gray-200 scrollbar-hide">
           {DAYS.map((d, i) => {
             const isSelected = i === dayTab;
-            const cnt = isSelected ? outlets.length : undefined;
+            const cnt = !loadingOutlets ? (dayCounts[d] ?? 0) : undefined;
             return (
               <button
                 key={d}
-                onClick={() => setDayTab(i)}
+                onClick={() => {
+                  setDayTab(i);
+                  setCurrentPage(1);
+                }}
                 className={`whitespace-nowrap px-6 py-4 text-sm font-bold border-b-2 transition-colors relative ${
                   isSelected ? 'border-emerald-600 text-emerald-700 bg-emerald-50/50' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
                 }`}
               >
                 {d}
-                {cnt !== undefined && cnt > 0 && (
-                  <span className="ml-2 inline-flex items-center justify-center bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full text-xs">
+                {cnt !== undefined && (
+                  <span
+                    className={`ml-2 inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs ${
+                      isSelected
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : cnt > 0
+                        ? 'bg-gray-100 text-gray-600'
+                        : 'bg-gray-100/70 text-gray-400'
+                    }`}
+                  >
                     {cnt}
                   </span>
                 )}

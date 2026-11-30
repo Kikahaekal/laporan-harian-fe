@@ -17,9 +17,6 @@ import MapPicker from "../../components/MapPicker";
 import { TableRowsSkeleton } from "../../components/TableSkeleton";
 import { Pagination } from "../../components/Pagination";
 
-const DEFAULT_LAT = 0.918;
-const DEFAULT_LNG = 104.51;
-
 const VISIT_DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
 
 interface OutletData {
@@ -28,8 +25,39 @@ interface OutletData {
   name: string;
   address?: string;
   visit_day?: string;
-  coor_latitude?: number;
-  coor_longitude?: number;
+  coor_latitude?: number | string | null;
+  coor_longitude?: number | string | null;
+}
+
+function parseCoord(value: unknown): number | "" {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed === "") return "";
+    const num = Number(trimmed);
+    return Number.isFinite(num) ? num : "";
+  }
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : "";
+  }
+  return "";
+}
+
+function isZeroCoord(lat: number | "", lng: number | ""): boolean {
+  return lat !== "" && lng !== "" && Math.abs(lat) < 1e-7 && Math.abs(lng) < 1e-7;
+}
+
+function isDefaultRegionCoord(lat: number | "", lng: number | ""): boolean {
+  return lat !== "" && lng !== "" && Math.abs(lat - 0.918) < 1e-6 && Math.abs(lng - 104.51) < 1e-6;
+}
+
+function getCoordWarning(latRaw: unknown, lngRaw: unknown): string | null {
+  const lat = parseCoord(latRaw);
+  const lng = parseCoord(lngRaw);
+  if (lat === "" || lng === "") return "Koordinat kosong";
+  if (isZeroCoord(lat, lng)) return "Koordinat (0, 0)";
+  if (isDefaultRegionCoord(lat, lng)) return "Koordinat default (0.918, 104.51)";
+  return null;
 }
 
 const EMPTY_FORM = {
@@ -37,8 +65,8 @@ const EMPTY_FORM = {
   name: "",
   address: "",
   visit_day: "" as string,
-  coor_latitude: DEFAULT_LAT as number | "",
-  coor_longitude: DEFAULT_LNG as number | "",
+  coor_latitude: "" as string,
+  coor_longitude: "" as string,
 };
 
 // ─── Component: Dialog Modal ─────────────────────────────────────────────────
@@ -141,15 +169,16 @@ export default function Outlet() {
 
   const handleBulkDelete = async () => {
     if (selectedIds.size === 0) return;
+    const count = selectedIds.size;
     setBulkDeleting(true);
     try {
       await apiBe.post("/api/web/outlets/bulk-delete", { ids: Array.from(selectedIds) });
       await fetchOutlets();
       setSelectedIds(new Set());
       setConfirmBulkDelete(false);
-      showSnack(`${selectedIds.size} outlet berhasil dihapus.`);
-    } catch {
-      showSnack("Gagal menghapus outlet.", "error");
+      showSnack(`${count} outlet berhasil dihapus.`);
+    } catch (err: any) {
+      showSnack(err.response?.data?.message || "Gagal menghapus outlet.", "error");
     } finally {
       setBulkDeleting(false);
     }
@@ -194,20 +223,22 @@ export default function Outlet() {
   const filtered = outlets.filter((o) => {
     const matchSearch = o.name.toLowerCase().includes(search.toLowerCase()) ||
                         o.code.toLowerCase().includes(search.toLowerCase());
-    const matchDay = filterDay === "" || o.visit_day === filterDay;
+    const matchDay = filterDay === "" || (o.visit_day ?? "").trim().toLowerCase() === filterDay.toLowerCase();
     return matchSearch && matchDay;
   });
 
   const totalPages = Math.ceil(filtered.length / itemsPerPage);
   const paginatedOutlets = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
-  // Reset to page 1 on search or filter
+  // Reset pagination dan pilihan bulk saat filter atau pencarian berubah
   useEffect(() => {
     setCurrentPage(1);
+    setSelectedIds(new Set());
   }, [search, filterDay, filterUser]);
 
   const handleOpenAdd = () => {
     setIsEdit(false);
+    setEditId(null);
     setFormData({ ...EMPTY_FORM });
     setOpen(true);
   };
@@ -215,31 +246,50 @@ export default function Outlet() {
   const handleOpenEdit = (outlet: OutletData) => {
     setIsEdit(true);
     setEditId(outlet.id);
+    const parsedLat = parseCoord(outlet.coor_latitude);
+    const parsedLng = parseCoord(outlet.coor_longitude);
     setFormData({
       code: outlet.code,
       name: outlet.name,
       address: outlet.address ?? "",
       visit_day: outlet.visit_day ?? "",
-      coor_latitude: outlet.coor_latitude ?? DEFAULT_LAT,
-      coor_longitude: outlet.coor_longitude ?? DEFAULT_LNG,
+      coor_latitude: parsedLat === "" ? "" : String(outlet.coor_latitude ?? parsedLat),
+      coor_longitude: parsedLng === "" ? "" : String(outlet.coor_longitude ?? parsedLng),
     });
     setOpen(true);
   };
 
-  const latNum = typeof formData.coor_latitude === "number" ? formData.coor_latitude : null;
-  const lngNum = typeof formData.coor_longitude === "number" ? formData.coor_longitude : null;
+  const parsedLat = parseCoord(formData.coor_latitude);
+  const parsedLng = parseCoord(formData.coor_longitude);
+  const latNum = parsedLat === "" ? null : parsedLat;
+  const lngNum = parsedLng === "" ? null : parsedLng;
+  const formCoordWarning = getCoordWarning(formData.coor_latitude, formData.coor_longitude);
 
   const handleSave = async () => {
-    if (!formData.code || !formData.name) {
+    const trimmedCode = formData.code.trim();
+    const trimmedName = formData.name.trim();
+    if (!trimmedCode || !trimmedName) {
       showSnack("Kode dan Nama outlet wajib diisi!", "error");
+      return;
+    }
+    if (latNum === null || lngNum === null) {
+      showSnack("Koordinat latitude dan longitude wajib diisi (pilih di peta atau masukkan angka koordinat).", "error");
+      return;
+    }
+    if (latNum < -90 || latNum > 90 || lngNum < -180 || lngNum > 180) {
+      showSnack("Nilai koordinat tidak valid (Latitude -90 s.d. 90, Longitude -180 s.d. 180).", "error");
+      return;
+    }
+    if (isZeroCoord(latNum, lngNum)) {
+      showSnack("Koordinat tidak boleh berada di titik (0, 0). Silakan pilih lokasi outlet yang valid.", "error");
       return;
     }
     setSaving(true);
     try {
       const payload = {
-        code: formData.code,
-        name: formData.name,
-        address: formData.address,
+        code: trimmedCode,
+        name: trimmedName,
+        address: formData.address.trim() || null,
         visit_day: formData.visit_day || null,
         coor_latitude: latNum,
         coor_longitude: lngNum,
@@ -253,7 +303,14 @@ export default function Outlet() {
       setOpen(false);
       showSnack(isEdit ? "Outlet berhasil diperbarui." : "Outlet berhasil ditambahkan.");
     } catch (err: any) {
-      showSnack(err.response?.data?.message || "Gagal menyimpan outlet.", "error");
+      const errors = err.response?.data?.errors;
+      const firstFieldError = errors ? Object.values(errors).flat()[0] : null;
+      showSnack(
+        (typeof firstFieldError === "string" && firstFieldError) ||
+          err.response?.data?.message ||
+          "Gagal menyimpan outlet.",
+        "error"
+      );
     } finally {
       setSaving(false);
     }
@@ -314,8 +371,8 @@ export default function Outlet() {
       await fetchOutlets();
       setDeleteId(null);
       showSnack("Outlet berhasil dihapus.");
-    } catch {
-      showSnack("Gagal menghapus outlet.", "error");
+    } catch (err: any) {
+      showSnack(err.response?.data?.message || "Gagal menghapus outlet.", "error");
     } finally {
       setDeleting(false);
     }
@@ -382,6 +439,9 @@ export default function Outlet() {
           <div className="flex overflow-x-auto overflow-y-hidden border-b border-gray-200 scrollbar-hide">
             {["", ...VISIT_DAYS].map((day) => {
               const isSelected = filterDay === day;
+              const dayCount = day === ""
+                ? outlets.length
+                : outlets.filter((o) => (o.visit_day ?? "").trim().toLowerCase() === day.toLowerCase()).length;
               return (
                 <button
                   key={day || "all-days"}
@@ -393,6 +453,19 @@ export default function Outlet() {
                   }`}
                 >
                   {day || "Semua Hari"}
+                  {!loading && (
+                    <span
+                      className={`ml-2 inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs ${
+                        isSelected
+                          ? "bg-emerald-100 text-emerald-700"
+                          : dayCount > 0
+                          ? "bg-gray-100 text-gray-600"
+                          : "bg-gray-100/70 text-gray-400"
+                      }`}
+                    >
+                      {dayCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -446,16 +519,17 @@ export default function Outlet() {
             </thead>
             <tbody className="divide-y divide-gray-100 text-sm">
               {loading ? (
-                <TableRowsSkeleton rows={itemsPerPage} cols={6} />
+                <TableRowsSkeleton rows={itemsPerPage} cols={7} />
               ) : paginatedOutlets.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
+                  <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
                     Tidak ada data outlet.
                   </td>
                 </tr>
               ) : (
                 paginatedOutlets.map((row, idx) => {
                   const actualIdx = (currentPage - 1) * itemsPerPage + idx + 1;
+                  const coordWarn = getCoordWarning(row.coor_latitude, row.coor_longitude);
                   return (
                   <tr key={row.id} className={`hover:bg-gray-50 transition-colors ${selectedIds.has(row.id) ? 'bg-emerald-50' : ''}`}>
                     <td className="px-4 py-3 text-center">
@@ -464,8 +538,13 @@ export default function Outlet() {
                     <td className="px-4 py-3 text-center text-gray-500">{actualIdx}</td>
                     <td className="px-4 py-3 font-mono font-bold text-gray-700 text-xs">{row.code}</td>
                     <td className="px-4 py-3 font-semibold text-gray-900">{row.name}</td>
-                    <td className="px-4 py-3 text-gray-600 max-w-[200px] truncate" title={row.address}>
-                      {row.address || <span className="text-gray-300">—</span>}
+                    <td className="px-4 py-3 text-gray-600 max-w-[240px]" title={row.address}>
+                      <div className="truncate">{row.address || <span className="text-gray-300">—</span>}</div>
+                      {coordWarn && (
+                        <span className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                          <AlertCircle className="w-3 h-3" /> {coordWarn}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-center">
                       {row.visit_day ? (
@@ -574,31 +653,46 @@ export default function Outlet() {
               {VISIT_DAYS.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
           </div>
-          <div className="flex flex-col sm:flex-row gap-2 items-end">
-            <div className="flex-1 w-full">
-              <label className="block text-xs font-medium text-gray-500 mb-1">Latitude</label>
-              <input
-                readOnly
-                type="text"
-                value={formData.coor_latitude === "" ? "" : formData.coor_latitude}
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl bg-gray-50 text-gray-600 outline-none text-sm"
-              />
+          <div className="space-y-2">
+            {isEdit && formCoordWarning && (
+              <div className="flex items-start gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                <span>
+                  Status: <strong>{formCoordWarning}</strong>. Silakan pilih lokasi yang akurat melalui tombol <strong>Peta</strong> atau masukkan angka koordinat yang valid.
+                </span>
+              </div>
+            )}
+            <div className="flex flex-col sm:flex-row gap-2 items-end">
+              <div className="flex-1 w-full">
+                <label className="block text-xs font-medium text-gray-500 mb-1">Latitude <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="cth: 0.9181234"
+                  value={formData.coor_latitude}
+                  onChange={(e) => setFormData({ ...formData, coor_latitude: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-gray-800 outline-none text-sm font-mono"
+                />
+              </div>
+              <div className="flex-1 w-full">
+                <label className="block text-xs font-medium text-gray-500 mb-1">Longitude <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="cth: 104.5101234"
+                  value={formData.coor_longitude}
+                  onChange={(e) => setFormData({ ...formData, coor_longitude: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-gray-800 outline-none text-sm font-mono"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setMapPickerOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-xl text-gray-700 hover:bg-gray-50 font-medium text-sm transition-colors"
+              >
+                <MapPin className="w-4 h-4" /> Peta
+              </button>
             </div>
-            <div className="flex-1 w-full">
-              <label className="block text-xs font-medium text-gray-500 mb-1">Longitude</label>
-              <input
-                readOnly
-                type="text"
-                value={formData.coor_longitude === "" ? "" : formData.coor_longitude}
-                className="w-full px-3 py-2 border border-gray-300 rounded-xl bg-gray-50 text-gray-600 outline-none text-sm"
-              />
-            </div>
-            <button
-              onClick={() => setMapPickerOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-xl text-gray-700 hover:bg-gray-50 font-medium text-sm transition-colors"
-            >
-              <MapPin className="w-4 h-4" /> Peta
-            </button>
           </div>
         </div>
       </Modal>
@@ -645,7 +739,9 @@ export default function Outlet() {
           </p>
           <ul className="list-disc pl-5 text-sm text-gray-600 space-y-1">
             {conflictModal.relations?.users_count > 0 && <li>Terhubung dengan <strong>{conflictModal.relations.users_count}</strong> Akun Sales</li>}
+            {conflictModal.relations?.orders_count > 0 && <li>Memiliki <strong>{conflictModal.relations.orders_count}</strong> Pemesanan Barang (Order)</li>}
             {conflictModal.relations?.sales_count > 0 && <li>Memiliki <strong>{conflictModal.relations.sales_count}</strong> Riwayat Transaksi (Dropping/Tagihan)</li>}
+            {conflictModal.relations?.remittances_count > 0 && <li>Memiliki <strong>{conflictModal.relations.remittances_count}</strong> Riwayat Setoran Sales</li>}
             {conflictModal.relations?.closed_photos_count > 0 && <li>Memiliki <strong>{conflictModal.relations.closed_photos_count}</strong> Foto Tutup Outlet</li>}
             {conflictModal.relations?.sales_reports_count > 0 && <li>Memiliki <strong>{conflictModal.relations.sales_reports_count}</strong> Riwayat Laporan Harian/Bulanan</li>}
           </ul>
@@ -682,10 +778,14 @@ export default function Outlet() {
       <MapPicker
         open={mapPickerOpen}
         onClose={() => setMapPickerOpen(false)}
-        initialLat={latNum ?? undefined}
-        initialLng={lngNum ?? undefined}
+        initialLat={latNum !== null && lngNum !== null && !isZeroCoord(latNum, lngNum) ? latNum : undefined}
+        initialLng={latNum !== null && lngNum !== null && !isZeroCoord(latNum, lngNum) ? lngNum : undefined}
         onConfirm={(lat, lng) => {
-          setFormData((prev) => ({ ...prev, coor_latitude: lat, coor_longitude: lng }));
+          setFormData((prev) => ({
+            ...prev,
+            coor_latitude: lat.toFixed(7),
+            coor_longitude: lng.toFixed(7),
+          }));
           setMapPickerOpen(false);
         }}
       />

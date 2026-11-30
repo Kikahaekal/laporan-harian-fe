@@ -10,7 +10,7 @@ import {
   Loader2
 } from "lucide-react";
 import { useNavigate } from "react-router";
-import apiBe from "../../lib/axiosBe";
+import { fetchAllPaginated } from "../../lib/fetchAllPaginated";
 import { MONTHS, type Sale } from "../data/constant";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -84,6 +84,7 @@ export default function RekapBe() {
 
         const allResults: { year: number; month: number; total: number; dropping: number; invoiced: number; grandTotal: number; totalDeposit: number; hasData: boolean }[] = [];
         const BATCH_SIZE = 3;
+        let failedCount = 0;
 
         for (let i = 0; i < periods.length; i += BATCH_SIZE) {
           const batch = periods.slice(i, i + BATCH_SIZE);
@@ -93,20 +94,27 @@ export default function RekapBe() {
               const from = `${year}-${pad2(month)}-01`;
               const to = `${year}-${pad2(month)}-${pad2(lastDay)}`;
               try {
-                const res = await apiBe.get("/api/web/sales", { params: { from, to, per_page: 500 } });
-                const raw = res.data;
-                const notas: Sale[] = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+                const notas = await fetchAllPaginated<Sale>("/api/web/sales", { from, to, per_page: 500 });
                 const dropping = notas.filter((n) => n.status === "DROPPING").length;
                 const invoiced = notas.filter((n) => n.status === "INVOICED").length;
                 const grandTotal = notas.reduce((s, n) => s + Number(n.grand_total || 0), 0);
                 const totalDeposit = notas.reduce((s, n) => s + Number(n.deposit || 0), 0);
                 return { year, month, total: notas.length, dropping, invoiced, grandTotal, totalDeposit, hasData: notas.length > 0 };
               } catch {
+                failedCount += 1;
                 return { year, month, total: 0, dropping: 0, invoiced: 0, grandTotal: 0, totalDeposit: 0, hasData: false };
               }
             })
           );
           allResults.push(...batchResults);
+        }
+
+        if (failedCount === periods.length) {
+          setError("Gagal memuat data rekap. Pastikan server laporan-be berjalan.");
+          return;
+        }
+        if (failedCount > 0) {
+          setError(`Sebagian periode (${failedCount} bulan) gagal dimuat dari server.`);
         }
 
         // Hanya tampilkan bulan yang ada datanya

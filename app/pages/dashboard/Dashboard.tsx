@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
 import apiBe from "../../lib/axiosBe";
+import { fetchAllPaginated } from "../../lib/fetchAllPaginated";
 import { type Sale } from "../data/constant";
 import { CardsSkeleton, TableRowsSkeleton } from "../../components/TableSkeleton";
 import {
@@ -91,15 +92,13 @@ export default function Dashboard() {
     const fetchAll = async () => {
       try {
         setLoading(true);
-        const [todayRes, monthRes, outletsRes] = await Promise.all([
-          apiBe.get("/api/web/sales", { params: { from, to, per_page: 1000 } }),
-          apiBe.get("/api/web/sales", { params: { from: mFrom, to: mTo, per_page: 1000 } }),
+        const [todayList, monthList, outletsRes] = await Promise.all([
+          fetchAllPaginated<Sale>("/api/web/sales", { from, to, per_page: 500 }),
+          fetchAllPaginated<Sale>("/api/web/sales", { from: mFrom, to: mTo, per_page: 500 }),
           apiBe.get("/api/web/outlets")
         ]);
-        const toList = (raw: any): Sale[] =>
-          Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
-        setTodayNota(toList(todayRes.data));
-        setMonthNota(toList(monthRes.data));
+        setTodayNota(todayList);
+        setMonthNota(monthList);
         
         // Outlets Data
         const outList = Array.isArray(outletsRes.data) ? outletsRes.data : outletsRes.data?.data ?? [];

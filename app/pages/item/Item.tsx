@@ -321,8 +321,8 @@ export default function Item() {
       setSelectedIds(new Set());
       setConfirmBulkDelete(false);
       showSnack(`${selectedIds.size} item berhasil dihapus.`);
-    } catch {
-      showSnack("Gagal menghapus barang.", "error");
+    } catch (err: any) {
+      showSnack(err.response?.data?.message || "Gagal menghapus barang.", "error");
     } finally {
       setBulkDeleting(false);
     }
@@ -428,7 +428,11 @@ export default function Item() {
       }
 
       formData.append("name", itemForm.name.trim());
-      formData.append("variant", isVariantModal ? itemForm.variant.trim() : "");
+      // Kirim variant hanya untuk modal varian. Saat edit produk induk, jangan kirim
+      // string kosong: backend (ItemService::update) mengubahnya jadi null dan menghapus varian.
+      if (isVariantModal) {
+        formData.append("variant", itemForm.variant.trim());
+      }
       formData.append("price", String(Number(itemForm.price)));
       formData.append("stock", String(Number(itemForm.stock) || 0));
 
@@ -483,8 +487,8 @@ export default function Item() {
       await fetchItems();
       setDeleteItemId(null);
       showSnack("Data berhasil dihapus.");
-    } catch {
-      showSnack("Gagal menghapus barang (pastikan belum dipakai di transaksi).", "error");
+    } catch (err: any) {
+      showSnack(err.response?.data?.message || "Gagal menghapus barang (pastikan belum dipakai di transaksi).", "error");
     } finally {
       setDeletingItem(false);
     }

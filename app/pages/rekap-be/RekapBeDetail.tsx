@@ -18,6 +18,7 @@ import {
   Users
 } from "lucide-react";
 import apiBe from "../../lib/axiosBe";
+import { fetchAllPaginated } from "../../lib/fetchAllPaginated";
 import { MONTHS } from "../data/constant";
 import { type Sale } from "../data/constant";
 import { Pagination } from "../../components/Pagination";
@@ -159,22 +160,19 @@ export default function RekapBeDetail() {
       try {
         const from = `${selectedYear}-${pad2(selectedMonth)}-01`;
         const to = `${selectedYear}-${pad2(selectedMonth)}-${pad2(lastDay)}`;
-        const res = await apiBe.get("/api/web/sales", {
-          params: {
+        const list = await fetchAllPaginated<SaleWithItems>(
+          "/api/web/sales",
+          {
             from,
             to,
-            per_page: 1000,
+            per_page: 500,
             ...(selectedUser !== "all" ? { user_id: selectedUser } : {}),
           },
-          signal: ctrl.signal,
-        });
-        const raw = res.data;
-        const list: SaleWithItems[] =
-          Array.isArray(raw) ? raw :
-            Array.isArray(raw?.data) ? raw.data : [];
+          ctrl.signal
+        );
         setAllNotas(list);
       } catch (err: any) {
-        if (err.name !== "CanceledError")
+        if (err?.name !== "CanceledError" && err?.name !== "AbortError" && err?.code !== "ERR_CANCELED")
           setError("Gagal memuat data. Pastikan server laporan-be berjalan.");
       } finally { setIsLoading(false); }
     };

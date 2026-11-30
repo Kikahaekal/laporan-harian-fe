@@ -16,6 +16,7 @@ export default [
     route("/item", "pages/item/Item.tsx"),
     route("/tagihan", "pages/tagihan/Tagihan.tsx"),
     route("/users", "pages/users/Users.tsx"),
+    route("/riwayat", "pages/riwayat/Riwayat.tsx"),
     route("/developer", "pages/developer/DeveloperSettings.tsx")
   ]),
 

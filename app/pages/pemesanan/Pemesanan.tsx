@@ -14,6 +14,7 @@ import {
   Eye
 } from "lucide-react";
 import apiBe from "../../lib/axiosBe";
+import { fetchAllPaginated } from "../../lib/fetchAllPaginated";
 import { Pagination } from "../../components/Pagination";
 import { TableRowsSkeleton } from "../../components/TableSkeleton";
 
@@ -101,9 +102,7 @@ export default function Pemesanan() {
   const fetchOrders = async () => {
     try {
       setLoading(true);
-      const res = await apiBe.get("/api/web/orders", { params: { per_page: 300 } });
-      const raw = res.data;
-      const list = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+      const list = await fetchAllPaginated<OrderData>("/api/web/orders", { per_page: 300 });
       setOrders(list);
     } catch {
       showSnack("Gagal memuat data pemesanan.", "error");

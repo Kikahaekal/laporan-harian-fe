@@ -309,8 +309,8 @@ export default function Users() {
       await fetchUsers();
       setDeleteId(null);
       showSnack("Pengguna berhasil dihapus.");
-    } catch {
-      showSnack("Gagal menghapus pengguna.", "error");
+    } catch (err: any) {
+      showSnack(err.response?.data?.message || "Gagal menghapus pengguna.", "error");
     } finally {
       setDeleting(false);
     }
