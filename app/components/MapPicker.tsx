@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useJsApiLoader, GoogleMap, Marker } from "@react-google-maps/api";
-import { Loader2, X } from "lucide-react";
+import { Loader2, X, AlertCircle } from "lucide-react";
 
 const DEFAULT_CENTER = { lat: 0.918, lng: 104.51 };
 const MAP_CONTAINER_STYLE = { width: "100%", height: "400px" };
@@ -13,6 +13,17 @@ export interface MapPickerProps {
   onConfirm: (lat: number, lng: number) => void;
 }
 
+function hasValidInitialCoords(lat?: number, lng?: number): boolean {
+  if (lat === undefined || lng === undefined) return false;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  return !(Math.abs(lat) < 1e-7 && Math.abs(lng) < 1e-7);
+}
+
+/**
+ * Dialog pemilih titik koordinat outlet berbasis Google Maps.
+ * Jika dibuka tanpa koordinat awal yang valid, user harus mengklik/menggeser
+ * marker dulu agar titik default wilayah tidak tersimpan secara tidak sengaja.
+ */
 export default function MapPicker({
   open,
   onClose,
@@ -23,9 +34,13 @@ export default function MapPicker({
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string) ?? "";
 
   const [position, setPosition] = useState<{ lat: number; lng: number }>(() => ({
-    lat: initialLat ?? DEFAULT_CENTER.lat,
-    lng: initialLng ?? DEFAULT_CENTER.lng,
+    lat: hasValidInitialCoords(initialLat, initialLng) ? initialLat! : DEFAULT_CENTER.lat,
+    lng: hasValidInitialCoords(initialLat, initialLng) ? initialLng! : DEFAULT_CENTER.lng,
   }));
+  const [hasPicked, setHasPicked] = useState<boolean>(() =>
+    hasValidInitialCoords(initialLat, initialLng)
+  );
+  const [pickWarning, setPickWarning] = useState<string>("");
 
   const { isLoaded, loadError } = useJsApiLoader({
     id: "google-map-script",
@@ -34,28 +49,47 @@ export default function MapPicker({
 
   useEffect(() => {
     if (open) {
+      const valid = hasValidInitialCoords(initialLat, initialLng);
       setPosition({
-        lat: initialLat ?? DEFAULT_CENTER.lat,
-        lng: initialLng ?? DEFAULT_CENTER.lng,
+        lat: valid ? initialLat! : DEFAULT_CENTER.lat,
+        lng: valid ? initialLng! : DEFAULT_CENTER.lng,
       });
+      setHasPicked(valid);
+      setPickWarning("");
     }
   }, [open, initialLat, initialLng]);
 
-  const handleMapClick = useCallback((e: google.maps.MapMouseEvent) => {
-    const latLng = e.latLng;
-    if (latLng) {
-      setPosition({ lat: latLng.lat(), lng: latLng.lng() });
-    }
+  const updatePickedPosition = useCallback((lat: number, lng: number) => {
+    setPosition({ lat, lng });
+    setHasPicked(true);
+    setPickWarning("");
   }, []);
 
-  const handleMarkerDragEnd = useCallback((e: google.maps.MapMouseEvent) => {
-    const latLng = e.latLng;
-    if (latLng) {
-      setPosition({ lat: latLng.lat(), lng: latLng.lng() });
-    }
-  }, []);
+  const handleMapClick = useCallback(
+    (e: google.maps.MapMouseEvent) => {
+      const latLng = e.latLng;
+      if (latLng) {
+        updatePickedPosition(latLng.lat(), latLng.lng());
+      }
+    },
+    [updatePickedPosition]
+  );
+
+  const handleMarkerDragEnd = useCallback(
+    (e: google.maps.MapMouseEvent) => {
+      const latLng = e.latLng;
+      if (latLng) {
+        updatePickedPosition(latLng.lat(), latLng.lng());
+      }
+    },
+    [updatePickedPosition]
+  );
 
   const handleConfirm = () => {
+    if (!hasPicked) {
+      setPickWarning("Klik di peta atau geser pin ke lokasi outlet terlebih dahulu.");
+      return;
+    }
     onConfirm(position.lat, position.lng);
     onClose();
   };
@@ -74,11 +108,13 @@ export default function MapPicker({
             </button>
           </div>
           
-          <div className="p-5">
+          <div className="p-5 space-y-3">
             {!apiKey ? (
-              <p className="text-gray-500">API key belum diatur. Tambahkan VITE_GOOGLE_MAPS_API_KEY di file .env</p>
+              <p className="text-gray-500 text-sm">
+                API key peta belum diatur (<code className="bg-gray-100 px-1 rounded">VITE_GOOGLE_MAPS_API_KEY</code>). Anda tetap dapat mengisi Latitude &amp; Longitude langsung pada form.
+              </p>
             ) : loadError ? (
-              <p className="text-red-500">Gagal memuat peta. Periksa API key.</p>
+              <p className="text-red-500 text-sm">Gagal memuat peta. Periksa API key atau isi koordinat secara manual di form.</p>
             ) : (
               <div className="w-full h-[400px] bg-gray-100 rounded-xl overflow-hidden border border-gray-200">
                 {!isLoaded ? (
@@ -104,7 +140,19 @@ export default function MapPicker({
             )}
             
             {isLoaded && !loadError && apiKey && (
-              <p className="text-sm text-gray-500 mt-3">Klik di peta atau geser marker untuk mengatur lokasi.</p>
+              <div className="flex items-center justify-between text-xs text-gray-500">
+                <span>Klik di peta atau geser marker untuk mengatur lokasi.</span>
+                <span className="font-mono text-gray-700">
+                  {position.lat.toFixed(7)}, {position.lng.toFixed(7)}
+                </span>
+              </div>
+            )}
+
+            {pickWarning && (
+              <div className="flex items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{pickWarning}</span>
+              </div>
             )}
           </div>
           

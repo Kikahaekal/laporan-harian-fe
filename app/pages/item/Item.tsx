@@ -321,8 +321,8 @@ export default function Item() {
       setSelectedIds(new Set());
       setConfirmBulkDelete(false);
       showSnack(`${selectedIds.size} item berhasil dihapus.`);
-    } catch {
-      showSnack("Gagal menghapus barang.", "error");
+    } catch (err: any) {
+      showSnack(err.response?.data?.message || "Gagal menghapus barang.", "error");
     } finally {
       setBulkDeleting(false);
     }
@@ -428,7 +428,11 @@ export default function Item() {
       }
 
       formData.append("name", itemForm.name.trim());
-      formData.append("variant", isVariantModal ? itemForm.variant.trim() : "");
+      // Kirim variant hanya untuk modal varian. Saat edit produk induk, jangan kirim
+      // string kosong: backend (ItemService::update) mengubahnya jadi null dan menghapus varian.
+      if (isVariantModal) {
+        formData.append("variant", itemForm.variant.trim());
+      }
       formData.append("price", String(Number(itemForm.price)));
       formData.append("stock", String(Number(itemForm.stock) || 0));
 
@@ -483,8 +487,8 @@ export default function Item() {
       await fetchItems();
       setDeleteItemId(null);
       showSnack("Data berhasil dihapus.");
-    } catch {
-      showSnack("Gagal menghapus barang (pastikan belum dipakai di transaksi).", "error");
+    } catch (err: any) {
+      showSnack(err.response?.data?.message || "Gagal menghapus barang (pastikan belum dipakai di transaksi).", "error");
     } finally {
       setDeletingItem(false);
     }
@@ -818,7 +822,7 @@ export default function Item() {
                               <td className="px-4 py-3 text-center">
                                 <span
                                   className={`inline-flex items-center justify-center min-w-[32px] px-2 py-0.5 rounded text-xs font-bold ${
-                                    stock === 0
+                                    stock <= 0
                                       ? "bg-red-500 text-white"
                                       : isLow
                                       ? "bg-amber-100 text-amber-800 border border-amber-200"
@@ -894,7 +898,7 @@ export default function Item() {
                                     <td className="px-4 py-2.5 text-center">
                                       <span
                                         className={`inline-flex items-center justify-center min-w-[28px] px-1.5 py-0.5 rounded font-bold ${
-                                          vStock === 0
+                                          vStock <= 0
                                             ? "bg-red-500 text-white"
                                             : vLow
                                             ? "bg-amber-100 text-amber-800"
@@ -1112,7 +1116,6 @@ export default function Item() {
                   </div>
                   <input
                     type="number"
-                    min="0"
                     value={itemForm.stock}
                     onChange={(e) => setItemForm({ ...itemForm, stock: e.target.value })}
                     className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-xl focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm"
@@ -1239,7 +1242,6 @@ export default function Item() {
                   </div>
                   <input
                     type="number"
-                    min="0"
                     value={itemForm.stock}
                     onChange={(e) => setItemForm({ ...itemForm, stock: e.target.value })}
                     className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-xl focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm"

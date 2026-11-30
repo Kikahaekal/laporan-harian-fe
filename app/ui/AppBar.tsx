@@ -1,7 +1,7 @@
 import * as React from 'react';
 import {
   Menu, UserCircle, LayoutDashboard, FileText, BarChart2,
-  User, LogOut, Tags, Store, Users, Wallet, X, ClipboardList, Terminal
+  User, LogOut, Tags, Store, Users, Wallet, X, ClipboardList, Terminal, History
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
 import { useAuth } from "~/context/AuthContext";
@@ -30,8 +30,9 @@ export default function MenuAppBar() {
   const masterDataConfigFull: Record<string, { title: string; icon: React.ReactNode; adminOnly?: boolean }> = {
     '/outlet': { title: 'Outlet', icon: <Store className="w-5 h-5 text-orange-500" /> },
     '/item': { title: 'Item / Barang', icon: <Tags className="w-5 h-5 text-blue-500" /> },
-    '/tagihan': { title: 'Tagihan', icon: <Wallet className="w-5 h-5 text-red-500" />, adminOnly: true },
+    '/tagihan': { title: 'Setoran Sales', icon: <Wallet className="w-5 h-5 text-red-500" />, adminOnly: true },
     '/users': { title: 'Pengguna', icon: <Users className="w-5 h-5 text-purple-500" />, adminOnly: true },
+    '/riwayat': { title: 'Riwayat Aktivitas', icon: <History className="w-5 h-5 text-teal-600" />, adminOnly: true },
   };
   
   const masterDataConfig = Object.fromEntries(
