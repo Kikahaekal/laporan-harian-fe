@@ -822,7 +822,7 @@ export default function Item() {
                               <td className="px-4 py-3 text-center">
                                 <span
                                   className={`inline-flex items-center justify-center min-w-[32px] px-2 py-0.5 rounded text-xs font-bold ${
-                                    stock === 0
+                                    stock <= 0
                                       ? "bg-red-500 text-white"
                                       : isLow
                                       ? "bg-amber-100 text-amber-800 border border-amber-200"
@@ -898,7 +898,7 @@ export default function Item() {
                                     <td className="px-4 py-2.5 text-center">
                                       <span
                                         className={`inline-flex items-center justify-center min-w-[28px] px-1.5 py-0.5 rounded font-bold ${
-                                          vStock === 0
+                                          vStock <= 0
                                             ? "bg-red-500 text-white"
                                             : vLow
                                             ? "bg-amber-100 text-amber-800"
@@ -1116,7 +1116,6 @@ export default function Item() {
                   </div>
                   <input
                     type="number"
-                    min="0"
                     value={itemForm.stock}
                     onChange={(e) => setItemForm({ ...itemForm, stock: e.target.value })}
                     className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-xl focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm"
@@ -1243,7 +1242,6 @@ export default function Item() {
                   </div>
                   <input
                     type="number"
-                    min="0"
                     value={itemForm.stock}
                     onChange={(e) => setItemForm({ ...itemForm, stock: e.target.value })}
                     className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-xl focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm"
