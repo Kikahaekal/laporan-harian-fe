@@ -32,7 +32,7 @@ Seluruh aturan global di [../project-knowledge/AGENTS.md](../project-knowledge/A
 11. **Security & Secrets:** Jangan pernah membaca/menyalin isi `.env` (khususnya key apa pun).
 12. **Documentation Synchronization:** Setiap perubahan routing, kontrak payload FE↔BE, atau perilaku modul wajib diikuti update dokumen terkait di `../project-knowledge/`.
 13. **Honest Reporting:** Laporkan secara jujur hasil test yang benar-benar dijalankan vs yang tidak dapat dijalankan.
-14. **Git Safety:** `git commit` DIIZINKAN (`[OWNER DIRECTIVE]` 2026-11-29) hanya untuk pekerjaan yang sudah selesai dan lolos `npm run typecheck` dan `npm run build`. Stage per path spesifik (jangan `git add .`) dan jangan meng-commit perubahan lama (Batch 1 P0, perubahan pra-audit di branch `update-5.0` seperti `MapPicker.tsx`, `WeeklyMonitorSection.tsx`, `Outlet.tsx`) yang belum direview Owner tanpa konfirmasi. `git push` DILARANG tanpa instruksi eksplisit user. `merge`, `rebase`, `reset`, atau menghapus perubahan lokal yang sudah ada tetap dilarang tanpa persetujuan user.
+14. **Git Commit Wajib & Git Safety (`[OWNER DIRECTIVE]` 2026-12-01):** Setiap pekerjaan yang sudah selesai dan lolos `npm run typecheck` serta `npm run build` **wajib langsung dibuatkan `git commit`** (tanpa menunggu instruksi commit terpisah). Stage per path spesifik sesuai tugas (jangan `git add .`), pisahkan commit per tugas dengan pesan deskriptif, dan jangan men-stage `.env` atau artefak `build/`. **`git push` DILARANG** tanpa instruksi eksplisit user. `merge`, `rebase`, `reset`, atau menghapus perubahan lokal di luar scope task tetap dilarang tanpa persetujuan user.
 
 ---
 
@@ -60,4 +60,4 @@ Ikuti **8-Step Context Loading**, **12-Step Task Execution Workflow**, dan **Fin
 - Baca [../project-knowledge/tasks/current-task.md](../project-knowledge/tasks/current-task.md) saat memulai sesi baru atau melanjutkan pekerjaan dari model AI lain.
 - Setiap perubahan call `apiBe` atau struktur payload **wajib dicek silang** terhadap controller & `FormRequest` di `../laporan-be/` serta `../project-knowledge/api/`.
 - Jangan mengedit `../laporan-be/` atau `../../pinang-maju-sejahtera/` secara otomatis kecuali masuk scope tugas yang disetujui.
-- Setelah memperbarui dokumentasi terkait, jalankan skrip validasi read-only `php ../project-knowledge/scripts/validate-knowledge.php`, perbarui `tasks/current-task.md` & `development/changelog.md`, lalu akhiri dengan **Task Completion Report** 11 poin.
+- Setelah lolos `npm run typecheck && npm run build` dan memperbarui dokumentasi terkait, buat `git commit` spesifik untuk task yang selesai (tanpa `git push`), jalankan skrip validasi read-only `php ../project-knowledge/scripts/validate-knowledge.php`, perbarui `tasks/current-task.md` & `development/changelog.md`, lalu akhiri dengan **Task Completion Report** 11 poin (beserta hash commit).
