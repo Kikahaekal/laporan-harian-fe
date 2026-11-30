@@ -59,6 +59,8 @@ interface ActivityLogResponse {
   per_page: number;
   total: number;
   retention_days?: number;
+  migration_pending?: boolean;
+  message?: string;
   filter_options?: {
     users: FilterUserOption[];
     actions: string[];
@@ -113,6 +115,7 @@ export default function Riwayat() {
   const [perPage, setPerPage] = useState(25);
   const [totalItems, setTotalItems] = useState(0);
   const [retentionDays, setRetentionDays] = useState(90);
+  const [migrationNotice, setMigrationNotice] = useState<string | null>(null);
 
   const [userOptions, setUserOptions] = useState<FilterUserOption[]>([]);
   const [actionOptions, setActionOptions] = useState<string[]>([]);
@@ -155,6 +158,12 @@ export default function Riwayat() {
         setLastPage(payload.last_page || 1);
         setPerPage(payload.per_page || 25);
         setTotalItems(payload.total || 0);
+        setMigrationNotice(
+          payload.migration_pending
+            ? payload.message ||
+                "Tabel activity_logs belum dimigrasi. Buka menu Developer lalu jalankan php artisan migrate."
+            : null
+        );
         if (payload.retention_days) {
           setRetentionDays(payload.retention_days);
         }
@@ -224,6 +233,16 @@ export default function Riwayat() {
           <span>Khusus Admin • Retensi {retentionDays} hari (3 bulan)</span>
         </div>
       </div>
+
+      {migrationNotice && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3 text-sm text-amber-800">
+          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-amber-600" />
+          <div>
+            <p className="font-semibold">Migrasi Database Belum Dijalankan</p>
+            <p>{migrationNotice}</p>
+          </div>
+        </div>
+      )}
 
       {/* Filter Card */}
       <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-3 shadow-xs">
