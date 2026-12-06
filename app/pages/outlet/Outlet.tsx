@@ -27,6 +27,13 @@ interface OutletData {
   visit_day?: string;
   coor_latitude?: number | string | null;
   coor_longitude?: number | string | null;
+  is_shared_to_sales?: boolean;
+  created_by_user_id?: number | null;
+  created_by?: {
+    id: number;
+    name: string;
+    sales_type?: string | null;
+  } | null;
 }
 
 function parseCoord(value: unknown): number | "" {
@@ -67,6 +74,7 @@ const EMPTY_FORM = {
   visit_day: "" as string,
   coor_latitude: "" as string,
   coor_longitude: "" as string,
+  is_shared_to_sales: false,
 };
 
 // ─── Component: Dialog Modal ─────────────────────────────────────────────────
@@ -196,7 +204,11 @@ export default function Outlet() {
     try {
       setLoading(true);
       const params: Record<string, string> = {};
-      if (filterUser) params.user_id = filterUser;
+      if (filterUser === "__shared__") {
+        params.shared_only = "1";
+      } else if (filterUser) {
+        params.user_id = filterUser;
+      }
       const res = await apiBe.get("/api/web/outlets", { params });
       const raw = res.data;
       setOutlets(Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : []);
@@ -255,6 +267,7 @@ export default function Outlet() {
       visit_day: outlet.visit_day ?? "",
       coor_latitude: parsedLat === "" ? "" : String(outlet.coor_latitude ?? parsedLat),
       coor_longitude: parsedLng === "" ? "" : String(outlet.coor_longitude ?? parsedLng),
+      is_shared_to_sales: Boolean(outlet.is_shared_to_sales),
     });
     setOpen(true);
   };
@@ -293,6 +306,7 @@ export default function Outlet() {
         visit_day: formData.visit_day || null,
         coor_latitude: latNum,
         coor_longitude: lngNum,
+        is_shared_to_sales: formData.is_shared_to_sales,
       };
       if (isEdit && editId) {
         await apiBe.put(`/api/web/outlets/${editId}`, payload);
@@ -427,6 +441,7 @@ export default function Outlet() {
               className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 outline-none bg-white shadow-sm appearance-none"
             >
               <option value="">Semua User</option>
+              <option value="__shared__">Semua Sales (Input Pengantaran)</option>
               {usersList.map(u => (
                 <option key={u.id} value={u.id}>{u.name}</option>
               ))}
@@ -537,7 +552,21 @@ export default function Outlet() {
                     </td>
                     <td className="px-4 py-3 text-center text-gray-500">{actualIdx}</td>
                     <td className="px-4 py-3 font-mono font-bold text-gray-700 text-xs">{row.code}</td>
-                    <td className="px-4 py-3 font-semibold text-gray-900">{row.name}</td>
+                    <td className="px-4 py-3 font-semibold text-gray-900">
+                      <div>{row.name}</div>
+                      {row.is_shared_to_sales && (
+                        <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            <Users className="w-3 h-3" /> Semua Sales
+                          </span>
+                          {row.created_by?.name && (
+                            <span className="text-[11px] font-normal text-gray-500">
+                              Input: {row.created_by.name}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-gray-600 max-w-[240px]" title={row.address}>
                       <div className="truncate">{row.address || <span className="text-gray-300">—</span>}</div>
                       {coordWarn && (
@@ -653,6 +682,18 @@ export default function Outlet() {
               {VISIT_DAYS.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
           </div>
+          <label className="flex items-start gap-3 p-3 rounded-xl border border-indigo-100 bg-indigo-50/50 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={formData.is_shared_to_sales}
+              onChange={(e) => setFormData({ ...formData, is_shared_to_sales: e.target.checked })}
+              className="mt-0.5 w-4 h-4 rounded accent-indigo-600 cursor-pointer"
+            />
+            <span className="text-xs text-gray-700 leading-relaxed">
+              <strong className="block text-sm text-indigo-900">Tampilkan di Semua Akun Sales</strong>
+              Jika aktif, seluruh akun Sales TO (termasuk akun baru) otomatis melihat outlet ini pada hari kunjungannya. Matikan bila ingin mengunci kepemilikan ke 1 Sales tertentu lewat menu Users.
+            </span>
+          </label>
           <div className="space-y-2">
             {isEdit && formCoordWarning && (
               <div className="flex items-start gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
