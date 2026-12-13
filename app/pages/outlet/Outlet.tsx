@@ -441,7 +441,7 @@ export default function Outlet() {
               className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 outline-none bg-white shadow-sm appearance-none"
             >
               <option value="">Semua User</option>
-              <option value="__shared__">Semua Sales (Input Pengantaran)</option>
+              <option value="__shared__">Semua Sales (Dibagikan)</option>
               {usersList.map(u => (
                 <option key={u.id} value={u.id}>{u.name}</option>
               ))}
@@ -554,12 +554,19 @@ export default function Outlet() {
                     <td className="px-4 py-3 font-mono font-bold text-gray-700 text-xs">{row.code}</td>
                     <td className="px-4 py-3 font-semibold text-gray-900">
                       <div>{row.name}</div>
-                      {row.is_shared_to_sales && (
+                      {(row.is_shared_to_sales || row.created_by?.sales_type === "delivery") && (
                         <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                            <Users className="w-3 h-3" /> Semua Sales
-                          </span>
-                          {row.created_by?.name && (
+                          {row.is_shared_to_sales && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              <Users className="w-3 h-3" /> Semua Sales
+                            </span>
+                          )}
+                          {row.created_by?.sales_type === "delivery" && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                              Input Pengantaran: {row.created_by.name}
+                            </span>
+                          )}
+                          {row.is_shared_to_sales && row.created_by?.name && row.created_by.sales_type !== "delivery" && (
                             <span className="text-[11px] font-normal text-gray-500">
                               Input: {row.created_by.name}
                             </span>

@@ -716,7 +716,11 @@ export default function Tagihan() {
                           <div>
                             <div className="font-bold text-gray-900">{u.user_name}</div>
                             <div className="text-xs text-gray-400 uppercase">
-                              {u.sales_type === "to" ? "Sales TO" : u.sales_type}
+                              {u.sales_type === "to"
+                                ? "Sales TO"
+                                : u.sales_type === "delivery"
+                                ? "Pengantaran"
+                                : u.sales_type}
                             </div>
                           </div>
                         </div>
